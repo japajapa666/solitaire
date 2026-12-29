@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Solitaire</title>
+<style>
+  :root{
+    --cw:90px; --ch:126px; --gap:14px; --board:calc(7*90px + 6*14px);
+    --red:#c8102e; --black:#16181d;
+    --card-bg:linear-gradient(160deg,#ffffff 0%,#fbfaf5 55%,#efece1 100%);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; min-height:100vh; user-select:none; overflow:hidden;
+    font-family:"Segoe UI",system-ui,Arial,sans-serif; color:#fff;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,.18), transparent 55%),
+      radial-gradient(120% 120% at 50% 120%, rgba(0,0,0,.5), transparent 62%),
+      repeating-linear-gradient(115deg, rgba(255,255,255,.03) 0 2px, transparent 2px 6px),
+      repeating-linear-gradient(25deg, rgba(0,0,0,.035) 0 1px, transparent 1px 7px),
+      radial-gradient(circle at 50% 35%, #23a765 0%, #10804a 42%, #06462a 100%);
+  }
+  body::before{
+    content:"♠"; position:fixed; left:50%; top:56%; transform:translate(-50%,-50%);
+    font-family:Georgia,"Times New Roman",serif; font-size:460px; line-height:1;
+    color:rgba(255,255,255,.035); pointer-events:none; z-index:0;
+  }
+  body::after{
+    content:""; position:fixed; inset:10px; border-radius:20px; pointer-events:none; z-index:0;
+    border:1px solid rgba(255,215,120,.14);
+    box-shadow:inset 0 0 60px rgba(0,0,0,.22);
+  }
+  .bar, .top-row, .board{ position:relative; z-index:1; }
+  .bar{
+    display:flex; align-items:center; gap:10px; padding:9px 14px;
+    width:var(--board); margin:12px auto 0; border-radius:14px;
+    background:linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.18));
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 10px 24px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.12),
+      inset 0 0 0 1px rgba(255,215,120,.07);
+    backdrop-filter:blur(6px);
+  }
+  .bar .sp{ flex:1; }
+  .stat{ font-variant-numeric:tabular-nums; font-size:16px; font-weight:700; text-align:center; padding:0 6px; }
+  .stat b{ display:block; font-size:10px; letter-spacing:.12em; text-transform:uppercase; opacity:.65; font-weight:700; margin-bottom:1px; }
+  button, select{
+    font:inherit; font-weight:800; font-size:13px; padding:7px 14px; border:0; border-radius:999px;
+    background:linear-gradient(180deg,#ffffff,#dfeee4); color:#0a5c31; cursor:pointer;
+    box-shadow:0 3px 0 rgba(0,0,0,.28), inset 0 1px 0 #fff;
+    transition:transform .12s ease, box-shadow .12s ease, filter .12s ease;
+  }
+  select{ padding:7px 10px; }
+  button:hover:not(:disabled), select:hover{ filter:brightness(1.04); }
+  button:active:not(:disabled){ transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.28); }
+  button:disabled{ opacity:.4; cursor:default; box-shadow:none; }
+
+  .top-row, .board{ display:flex; justify-content:center; gap:var(--gap); width:var(--board); margin:0 auto; }
+  .top-row{ justify-content:space-between; margin-top:16px; }
+  .board{ margin-top:18px; }
+  .grp{ display:flex; gap:var(--gap); }
+
+  .pile{ width:var(--cw); height:var(--ch); position:relative; border-radius:11px; }
+  .pile.empty{
+    background:rgba(0,0,0,.10); border-radius:11px;
+    box-shadow:inset 0 2px 6px rgba(0,0,0,.28), inset 0 0 0 2px rgba(255,255,255,.16);
+  }
+  .fsuit{ position:absolute; inset:0; display:grid; grid-template-columns:1fr 1fr; place-items:center;
+    padding:26px 24px; font-size:22px; color:rgba(255,255,255,.3); pointer-events:none; }
+  .fsuit span:nth-child(2), .fsuit span:nth-child(3){ color:rgba(255,170,170,.32); }
+  .redo{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:rgba(255,255,255,.8); pointer-events:none; filter:drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+  .pile.hint-dst{ outline:3px solid #ffd54a; outline-offset:1px; border-radius:11px; animation:pulse .6s ease-in-out 3; }
+  .card.hint{ box-shadow:0 0 0 3px #ffd54a, 0 0 18px rgba(255,213,74,.9); }
+  @keyframes pulse{ 50%{ outline-color:rgba(255,213,74,.15); } }
+
+  .card{
+    position:absolute; left:0; width:var(--cw); height:var(--ch);
+    border-radius:10px; border:1px solid rgba(0,0,0,.22);
+    background:
+      radial-gradient(circle at 20% 15%, rgba(255,255,255,.9), transparent 55%),
+      repeating-linear-gradient(90deg, rgba(0,0,0,.012) 0 1px, transparent 1px 4px),
+      var(--card-bg);
+    box-shadow:0 1px 1px rgba(0,0,0,.45), 0 4px 9px rgba(0,0,0,.28), 0 8px 18px rgba(0,0,0,.14), inset 0 1px 0 #fff;
+    font-family:Georgia,"Times New Roman",serif;
+  }
+  .card::before{
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 38%, rgba(255,255,255,.55), transparent 62%);
+    opacity:.5;
+  }
+  .card.red{ color:var(--red); } .card.black{ color:var(--black); }
+  .card .tl,.card .br{ position:absolute; z-index:3; display:flex; flex-direction:column;
+    align-items:center; line-height:1; font-weight:700; font-size:13px; letter-spacing:-.02em; }
+  .card .tl{ top:4px; left:5px; }
+  .card .br{ bottom:4px; right:5px; transform:rotate(180deg); }
+  .card .s{ font-size:10px; margin-top:1px; }
+  .card .pip{ position:absolute; inset:33px 26px; }
+  .card .pip i{ position:absolute; transform:translate(-50%,-50%); font-style:normal;
+    font-size:13px; line-height:1; text-shadow:0 1px 0 rgba(0,0,0,.08); }
+  .card.r2 .pip i, .card.r3 .pip i{ font-size:20px; }
+  .card.r5 .pip i, .card.r6 .pip i, .card.r7 .pip i, .card.r8 .pip i{ font-size:15px; }
+  .card.r9 .pip i, .card.r10 .pip i{ font-size:12.5px; }
+  .card .pip.center{ inset:0; display:flex; align-items:center; justify-content:center; font-size:46px; text-shadow:0 2px 3px rgba(0,0,0,.15); }
+  .card .face{
+    position:absolute; inset:17px 21px; display:flex; flex-direction:column;
+    border:1.5px solid currentColor; border-radius:6px; overflow:hidden;
+    background:
+      linear-gradient(90deg, rgba(255,200,50,.30) 0 50%, rgba(255,255,255,.14) 50% 100%),
+      repeating-linear-gradient(45deg, rgba(0,0,0,.05) 0 3px, transparent 3px 6px),
+      linear-gradient(160deg,#fffdf4,#efe1ba);
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.72), inset 0 0 0 4px rgba(184,134,11,.22), 0 1px 2px rgba(0,0,0,.15);
+  }
+  .card .face .half{ flex:1; width:100%; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; line-height:1; font-weight:700; }
+  .card .face .half.flip{ transform:rotate(180deg); }
+  .card .face .cr{ font-size:10px; font-weight:400; color:#b8860b; }
+  .card .face em{ font-style:normal; font-size:19px; }
+  .card .face span{ font-size:12px; }
+  .card .face::after{ content:""; position:absolute; left:8%; right:8%; top:50%; height:1px;
+    background:currentColor; opacity:.28; }
+  .card.back{
+    border-color:#0a2450;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(255,255,255,.26) 0 2px, transparent 2.5px) 0 0/10px 10px,
+      repeating-linear-gradient(45deg, rgba(255,255,255,.08) 0 2px, transparent 2px 8px),
+      linear-gradient(135deg,#2a6ad2 0%,#143f8c 58%,#0c2a5e 100%);
+  }
+  .card.back::before{
+    content:"♠"; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:44px; height:44px; display:flex; align-items:center; justify-content:center;
+    border-radius:50%; font-size:21px; color:rgba(255,255,255,.9);
+    background:radial-gradient(circle at 35% 30%, #4b8bea, #16418c 72%);
+    border:2px solid rgba(255,255,255,.7);
+    box-shadow:0 0 0 3px rgba(10,36,80,.75), 0 2px 6px rgba(0,0,0,.45);
+    font-family:Georgia,"Times New Roman",serif;
+  }
+  .card.back::after{
+    content:""; position:absolute; inset:4px; border-radius:6px;
+    border:2px solid rgba(255,255,255,.55);
+    box-shadow:inset 0 0 0 2px rgba(10,36,80,.55);
+  }
+  .card.deck{
+    box-shadow:2px 2px 0 -1px #1a4da0, 4px 4px 0 -2px #0d326e,
+      0 5px 12px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.2);
+  }
+  .card.sel{ outline:3px solid #ffd54a; }
+  .card.flip{ animation:flipIn .26s ease-out both; }
+  @keyframes flipIn{
+    from{ transform:rotateY(80deg) scale(.96); opacity:.35; }
+    to{ transform:none; opacity:1; }
+  }
+
+  #ghost{ position:fixed; z-index:999; pointer-events:none; width:var(--cw); }
+  #ghost .card{ box-shadow:0 10px 22px rgba(0,0,0,.5); }
+
+  .win{ position:fixed; inset:0; z-index:50; display:none; flex-direction:column; align-items:center;
+    justify-content:center; gap:20px; font-size:38px; font-weight:800; color:#ffe9a3;
+    background:
+      radial-gradient(circle at 50% 40%, rgba(255,213,74,.16), transparent 45%),
+      radial-gradient(circle at 50% 40%, rgba(0,0,0,.55), rgba(0,0,0,.84));
+    backdrop-filter:blur(3px); text-shadow:0 0 22px rgba(255,213,74,.55), 0 4px 14px rgba(0,0,0,.6); }
+  .win.show{ display:flex; animation:fadeIn .35s ease; }
+  .win.show div{ animation:pop .55s cubic-bezier(.2,1.5,.4,1) both; }
+  .win button{ font-size:16px; padding:10px 22px; }
+  .bouncer{ position:fixed; left:0; top:0; width:var(--cw); height:var(--ch); z-index:60; pointer-events:none; will-change:transform; }
+  .bouncer .card{ position:absolute; left:0; top:0; box-shadow:0 8px 20px rgba(0,0,0,.5); }
+  @keyframes fadeIn{ from{ opacity:0; } to{ opacity:1; } }
+  @keyframes pop{ from{ transform:scale(.6); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  @keyframes deal{
+    from{ transform:translate(0,-70px) rotate(-10deg) scale(.9); opacity:0; }
+    to{ transform:none; opacity:1; }
+  }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <button id="new">New Game</button>
+    <button id="undo">Undo</button>
+    <button id="hint">Hint</button>
+    <select id="level" title="Level"><option value="easy" selected>Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
+    <div class="sp"></div>
+    <div class="stat"><b>Score</b><span id="score">0</span></div>
+    <div class="stat"><b>Moves</b><span id="moves">0</span></div>
+    <div class="stat"><b>Time</b><span id="time">0:00</span></div>
+  </div>
+  <div class="top-row" id="top"></div>
+  <div class="board" id="board"></div>
+  <div class="win" id="win"><div>🎉 You win!</div><button id="again">Play again</button></div>
+
+<script>
+(() => {
+  const SUITS = [
+    { s:"♠", color:"black" },
+    { s:"♥", color:"red"   },
+    { s:"♦", color:"red"   },
+    { s:"♣", color:"black" },
+  ];
+  const RANKS = ["","A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+  const CW = 90, CH = 126, UP = 18, DOWN = 18;
+
+  let state, history, timer, startMs, elapsed, flipAnim = null;
+  const color = c => SUITS[c.suit].color;
+
+  const elTop   = document.getElementById("top");
+  const elBoard = document.getElementById("board");
+  const elScore = document.getElementById("score");
+  const elMoves = document.getElementById("moves");
+  const elTime  = document.getElementById("time");
+  const elUndo  = document.getElementById("undo");
+  const elWin   = document.getElementById("win");
+
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; [a[i],a[j]]=[a[j],a[i]]; }
+    return a;
+  }
+
+  const LEVELS = { easy:{ passes: Infinity }, medium:{ passes: 3 }, hard:{ passes: 1 } };
+  const elLevel = document.getElementById("level");
+
+  function newGame(){
+    const deck=[];
+    for(let s=0;s<4;s++) for(let r=1;r<=13;r++) deck.push({suit:s,rank:r,faceUp:false});
+    shuffle(deck);
+    const lvl = elLevel.value;
+    state = { tableau:[[],[],[],[],[],[],[]], found:[[],[],[],[]], stock:[], waste:[], score:0, moves:0, started:false,
+      level: lvl, passesLeft: LEVELS[lvl].passes };
+    let k=0;
+    for(let col=0; col<7; col++)
+      for(let row=0; row<=col; row++){ const c=deck[k++]; c.faceUp=(row===col); state.tableau[col].push(c); }
+    while(k<deck.length){ const c=deck[k++]; c.faceUp=false; state.stock.push(c); }
+    history=[]; elapsed=0; if(timer) clearInterval(timer); timer=null; startMs=null;
+    elWin.classList.remove("show");
+    document.querySelectorAll(".bouncer").forEach(el => el.remove());
+    render();
+    playDeal();
+  }
+
+  function playDeal(){
+    const anim = (el, delay) => {
+      el.style.animation = "deal .42s cubic-bezier(.2,.8,.3,1) both";
+      el.style.animationDelay = delay + "s";
+    };
+    elBoard.querySelectorAll(".pile").forEach((pile, t) => {
+      [...pile.children].forEach((card, i) => anim(card, t*0.045 + i*0.03));
+    });
+    [...elTop.querySelectorAll(".card")].forEach((card, i) => anim(card, 0.05 + i*0.02));
+  }
+
+  /* ---------- rendering ---------- */
+  const PIPS = {
+    2:[[.5,0],[.5,1]],
+    3:[[.5,0],[.5,.5],[.5,1]],
+    4:[[0,0],[1,0],[0,1],[1,1]],
+    5:[[0,0],[1,0],[.5,.5],[0,1],[1,1]],
+    6:[[0,0],[1,0],[0,.5],[1,.5],[0,1],[1,1]],
+    7:[[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[0,1],[1,1]],
+    8:[[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[.5,.75],[0,1],[1,1]],
+    9:[[0,0],[1,0],[0,1/3],[1,1/3],[.5,.5],[0,2/3],[1,2/3],[0,1],[1,1]],
+    10:[[0,0],[1,0],[.5,1/6],[0,1/3],[1,1/3],[0,2/3],[1,2/3],[.5,5/6],[0,1],[1,1]]
+  };
+
+  function cardEl(card){
+    const d = document.createElement("div");
+    d.className = "card";
+    if(!card.faceUp){ d.classList.add("back"); return d; }
+    d.classList.add(SUITS[card.suit].color, "r" + card.rank);
+    const rank = RANKS[card.rank], s = SUITS[card.suit].s;
+    const corner = `<div class="tl">${rank}<div class="s">${s}</div></div>
+                    <div class="br">${rank}<div class="s">${s}</div></div>`;
+    let mid;
+    if(card.rank >= 11) mid = `<div class="face">
+      <div class="half"><b class="cr">♛</b><em>${rank}</em><span>${s}</span></div>
+      <div class="half flip"><b class="cr">♛</b><em>${rank}</em><span>${s}</span></div></div>`;
+    else if(card.rank === 1) mid = `<div class="pip center">${s}</div>`;
+    else mid = `<div class="pip">${PIPS[card.rank].map(([x,y]) =>
+      `<i style="left:${x*100}%;top:${y*100}%">${s}</i>`).join("")}</div>`;
+    d.innerHTML = corner + mid;
+    return d;
+  }
+
+  function renderStack(el, cards, srcType, srcPile){
+    el.innerHTML = "";
+    let y = 0;
+    cards.forEach((c,i) => {
+      const d = cardEl(c);
+      if(srcType === "tableau" && flipAnim && flipAnim.pile === srcPile && i === flipAnim.index)
+        d.classList.add("flip");
+      d.style.top = y + "px";
+      if(c.faceUp){
+        d.style.cursor = "grab";
+        d.addEventListener("mousedown", e => onCardDown(e, srcType, srcPile, i));
+        d.addEventListener("dblclick", e => { e.stopPropagation(); autoToFoundation(srcType, srcPile, i); });
+      }
+      el.appendChild(d);
+      if(i < cards.length-1) y += srcType === "found" ? 0 : (c.faceUp ? UP : DOWN);
+    });
+    el.style.height = (cards.length ? y + CH : CH) + "px";
+    return el;
+  }
+
+  function render(){
+    elTop.innerHTML = ""; elBoard.innerHTML = "";
+    elScore.textContent = state.score;
+    elMoves.textContent = state.moves;
+    elUndo.disabled = history.length === 0;
+
+    const left = document.createElement("div"); left.className = "grp";
+    const right = document.createElement("div"); right.className = "grp";
+
+    // stock
+    const stock = document.createElement("div");
+    stock.className = "pile" + (state.stock.length ? "" : " empty");
+    if(state.stock.length){ const d = cardEl({ faceUp:false }); d.classList.add("deck"); stock.appendChild(d); }
+    else if(state.waste.length){
+      const ic = document.createElement("div");
+      ic.className = "redo";
+      ic.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 3 21 9 15 9"/></svg>';
+      stock.appendChild(ic);
+    }
+    stock.addEventListener("click", drawStock);
+    left.appendChild(stock);
+
+    // waste (fanned)
+    const waste = document.createElement("div");
+    waste.className = "pile" + (state.waste.length ? "" : " empty");
+    waste.style.width = "var(--cw)";
+    const shown = state.waste.slice(-5);
+    shown.forEach((c,idx) => {
+      const d = cardEl(c);
+      d.style.left = (idx * 22) + "px";
+      d.style.cursor = "grab";
+      const realIndex = state.waste.length - shown.length + idx;
+      d.addEventListener("mousedown", e => onCardDown(e, "waste", 0, realIndex));
+      d.addEventListener("dblclick", e => { e.stopPropagation(); autoToFoundation("waste", 0, realIndex); });
+      waste.appendChild(d);
+    });
+    left.appendChild(waste);
+
+    // foundations
+    const foundEls = [];
+    for(let f=0; f<4; f++){
+      const el = document.createElement("div");
+      el.className = "pile found" + (state.found[f].length ? "" : " empty");
+      renderStack(el, state.found[f], "found", f);
+      if(!state.found[f].length){
+        const ph = document.createElement("div");
+        ph.className = "fsuit";
+        ph.innerHTML = "<span>♠</span><span>♥</span><span>♦</span><span>♣</span>";
+        el.appendChild(ph);
+      }
+      el.addEventListener("mousedown", () => { /* drop only */ });
+      foundEls.push(el);
+      right.appendChild(el);
+    }
+
+    elTop.appendChild(left);
+    elTop.appendChild(right);
+
+    // tableau
+    const tabEls = [];
+    for(let t=0; t<7; t++){
+      const el = document.createElement("div");
+      el.className = "pile" + (state.tableau[t].length ? "" : " empty");
+      renderStack(el, state.tableau[t], "tableau", t);
+      tabEls.push(el);
+      elBoard.appendChild(el);
+    }
+
+    elTop._foundEls = foundEls;
+    elBoard._tabEls = tabEls;
+    flipAnim = null;
+  }
+
+  /* ---------- game ---------- */
+  function drawStock(){
+    if(state.stock.length === 0){
+      if(state.waste.length === 0) return;
+      if(state.passesLeft <= 0){ flashMessage("No redeals left — new game or lower level."); return; }
+      pushHistory();
+      while(state.waste.length){ const c=state.waste.pop(); c.faceUp=false; state.stock.push(c); }
+      state.passesLeft--;
+      state.moves++;
+      render(); return;
+    }
+    pushHistory();
+    const c = state.stock.pop(); c.faceUp = true; state.waste.push(c);
+    state.moves++; startTimer();
+    render();
+  }
+
+  function runOK(t, i){
+    const p = state.tableau[t];
+    if(i<0 || i>=p.length || !p[i].faceUp) return false;
+    for(let k=i; k<p.length-1; k++){
+      if(color(p[k])===color(p[k+1]) || p[k].rank !== p[k+1].rank+1) return false;
+    }
+    return true;
+  }
+
+  function cardsOf(srcType, srcPile, srcIndex){
+    if(srcType === "waste") return [ state.waste[state.waste.length-1] ];
+    if(srcType === "found") return [ state.found[srcPile][state.found[srcPile].length-1] ];
+    return state.tableau[srcPile].slice(srcIndex);
+  }
+
+  function validTarget(cards, dstType, dstPile){
+    const c = cards[0];
+    if(dstType === "found"){
+      if(cards.length !== 1) return false;
+      const pile = state.found[dstPile];
+      if(pile.length === 0) return c.rank === 1;
+      return c.suit === pile[0].suit && c.rank === pile.length + 1;
+    }
+    const dest = state.tableau[dstPile], top = dest[dest.length-1];
+    if(top) return top.faceUp && color(top)!==color(c) && top.rank === c.rank+1;
+    return c.rank === 13;
+  }
+
+  function foundTarget(card){
+    for(let f=0; f<4; f++){
+      const pile = state.found[f];
+      if(pile.length === 0){ if(card.rank === 1) return f; }
+      else if(card.suit === pile[0].suit && card.rank === pile.length + 1) return f;
+    }
+    return -1;
+  }
+
+  function pull(srcType, srcPile, srcIndex){
+    if(srcType === "waste"){ state.waste.pop(); return; }
+    if(srcType === "found"){ state.found[srcPile].pop(); return; }
+    const p = state.tableau[srcPile];
+    p.splice(srcIndex);
+    if(p.length && !p[p.length-1].faceUp){
+      p[p.length-1].faceUp = true; state.score += 5;
+      flipAnim = { pile: srcPile, index: p.length-1 };
+    }
+  }
+
+  function pushCards(cards, dstType, dstPile){
+    if(dstType === "found"){ state.found[dstPile].push(cards[0]); state.score += 10; }
+    else state.tableau[dstPile].push(...cards);
+  }
+
+  function doMove(srcType, srcPile, srcIndex, dstType, dstPile){
+    if(srcType === "tableau" && dstType === "tableau" && srcPile === dstPile) return false;
+    const cards = cardsOf(srcType, srcPile, srcIndex);
+    if(!cards.length || !validTarget(cards, dstType, dstPile)) return false;
+    pushHistory();
+    pull(srcType, srcPile, srcIndex);
+    pushCards(cards, dstType, dstPile);
+    state.moves++; startTimer();
+    checkWin(); render();
+    return true;
+  }
+
+  function autoToFoundation(srcType, srcPile, srcIndex){
+    const cards = cardsOf(srcType, srcPile, srcIndex);
+    if(!cards.length) return;
+    if(cards.length === 1){
+      const f = foundTarget(cards[0]);
+      if(f >= 0){ doMove(srcType, srcPile, srcIndex, "found", f); return; }
+    }
+    for(let t=0; t<7; t++){
+      if(srcType === "tableau" && t === srcPile) continue;
+      if(validTarget(cards, "tableau", t)){ doMove(srcType, srcPile, srcIndex, "tableau", t); return; }
+    }
+  }
+
+  function checkWin(){
+    if(state.found.reduce((n,f)=>n+f.length,0) === 52){
+      clearInterval(timer); timer=null;
+      elWin.classList.add("show");
+      bounceCards();
+    }
+  }
+
+  function bounceCards(){
+    const cards = [];
+    for(let i=0;i<24;i++){
+      const w = document.createElement("div");
+      w.className = "bouncer";
+      w.appendChild(cardEl({ suit:(Math.random()*4)|0, rank:1+((Math.random()*13)|0), faceUp:true }));
+      document.body.appendChild(w);
+      cards.push({
+        el:w,
+        x:innerWidth/2 - CW/2 + (Math.random()-.5)*80,
+        y:innerHeight/2 - CH/2 + (Math.random()-.5)*60,
+        vx:(Math.random()-.5)*15,
+        vy:-5 - Math.random()*7,
+        rot:(Math.random()-.5)*30,
+        vr:(Math.random()-.5)*11
+      });
+    }
+    let last = performance.now();
+    function step(now){
+      const dt = Math.min(2, (now-last)/16.67); last = now;
+      let alive = false;
+      for(const b of cards){
+        b.vy += 0.5*dt;
+        b.x += b.vx*dt; b.y += b.vy*dt; b.rot += b.vr*dt;
+        if(b.y > innerHeight - CH - 4){ b.y = innerHeight - CH - 4; b.vy *= -0.72; b.vx *= 0.985; b.vr *= 0.92; }
+        if(b.x < 4){ b.x = 4; b.vx = Math.abs(b.vx)*0.85; }
+        if(b.x > innerWidth - CW - 4){ b.x = innerWidth - CW - 4; b.vx = -Math.abs(b.vx)*0.85; }
+        b.el.style.transform = `translate(${b.x}px,${b.y}px) rotate(${b.rot}deg)`;
+        if(Math.abs(b.vy) > 0.9 || b.x < 2 || b.x > innerWidth - CW - 2) alive = true;
+      }
+      if(alive) requestAnimationFrame(step);
+      else setTimeout(() => cards.forEach(b => b.el.remove()), 1500);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* ---------- history ---------- */
+  function snapshot(){
+    return JSON.stringify({ tableau:state.tableau, found:state.found, stock:state.stock,
+      waste:state.waste, score:state.score, moves:state.moves, passesLeft:state.passesLeft });
+  }
+  function pushHistory(){ history.push(snapshot()); if(history.length>200) history.shift(); }
+  function undo(){
+    if(!history.length) return;
+    const s = JSON.parse(history.pop());
+    Object.assign(state, s);
+    render();
+  }
+  elUndo.addEventListener("click", undo);
+
+  /* ---------- hint ---------- */
+  function clearHints(){
+    document.querySelectorAll(".card.hint, .pile.hint-dst").forEach(el => {
+      el.classList.remove("hint", "hint-dst");
+    });
+  }
+
+  function showHint(){
+    clearHints();
+    const found = (srcType, srcPile, srcIndex) => {
+      const cards = cardsOf(srcType, srcPile, srcIndex);
+      if(cards.length !== 1) return null;
+      const f = foundTarget(cards[0]);
+      return f >= 0 ? { type:"found", pile:f } : null;
+    };
+    const tab = (srcType, srcPile, srcIndex) => {
+      const cards = cardsOf(srcType, srcPile, srcIndex);
+      for(let t=0; t<7; t++){
+        if(srcType === "tableau" && t === srcPile) continue;
+        if(validTarget(cards, "tableau", t)) return { type:"tableau", pile:t };
+      }
+      return null;
+    };
+
+    // 1) waste top
+    if(state.waste.length){
+      const i = state.waste.length - 1;
+      const dst = found("waste", 0, i) || tab("waste", 0, i);
+      if(dst) return mark("waste", 0, i, dst);
+    }
+    // 2) tableau runs
+    for(let t=0; t<7; t++){
+      const p = state.tableau[t];
+      for(let i=0; i<p.length; i++){
+        if(!p[i].faceUp || !runOK(t, i)) continue;
+        const dst = found("tableau", t, i) || tab("tableau", t, i);
+        if(dst) return mark("tableau", t, i, dst);
+      }
+    }
+    // 3) recycle stock
+    if(state.stock.length === 0 && state.waste.length && state.passesLeft > 0)
+      return void flashMessage("No moves — click the deck to recycle.");
+    flashMessage("No moves left.");
+  }
+
+  function mark(srcType, srcPile, srcCard, dst){
+    const dest = dst.type === "found" ? elTop._foundEls[dst.pile] : elBoard._tabEls[dst.pile];
+    if(dest) dest.classList.add("hint-dst");
+    let card;
+    if(srcType === "waste"){
+      const waste = elTop.children[0] && elTop.children[0].children[1];
+      card = waste && waste.children[srcCard];
+    } else {
+      card = elBoard._tabEls[srcPile] && elBoard._tabEls[srcPile].children[srcCard];
+    }
+    if(card) card.classList.add("hint");
+  }
+
+  let msgTimer;
+  function flashMessage(text){
+    let el = document.getElementById("msg");
+    if(!el){
+      el = document.createElement("div");
+      el.id = "msg";
+      el.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:8px 16px;border-radius:8px;font-weight:700;z-index:1000;";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => el.remove(), 1800);
+  }
+  document.getElementById("hint").addEventListener("click", showHint);
+
+  /* ---------- drag & drop ---------- */
+  let drag = null;
+  function onCardDown(e, srcType, srcPile, srcIndex){
+    if(e.button !== 0) return;
+    if(srcType === "tableau" && !runOK(srcPile, srcIndex)) return;
+    if(srcType === "waste" && srcIndex !== state.waste.length-1) return;
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    drag = { srcType, srcPile, srcIndex, dx:e.clientX-rect.left, dy:e.clientY-rect.top,
+             sx:e.clientX, sy:e.clientY, started:false, ghost:null };
+  }
+  document.addEventListener("mousemove", e => {
+    if(!drag) return;
+    if(!drag.started){
+      if(Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 6) return;
+      drag.started = true;
+      const cards = cardsOf(drag.srcType, drag.srcPile, drag.srcIndex);
+      const g = document.createElement("div"); g.id = "ghost";
+      cards.forEach((c,i) => { const el = cardEl(c); el.style.top = (i*UP)+"px"; g.appendChild(el); });
+      document.body.appendChild(g); drag.ghost = g;
+    }
+    drag.ghost.style.left = (e.clientX - drag.dx) + "px";
+    drag.ghost.style.top  = (e.clientY - drag.dy) + "px";
+  });
+  document.addEventListener("mouseup", e => {
+    if(!drag) return;
+    const d = drag; drag = null;
+    if(d.ghost){ d.ghost.remove(); }
+    if(!d.started) return;
+
+    const target = pileAt(e.clientX, e.clientY, d);
+    if(target) doMove(d.srcType, d.srcPile, d.srcIndex, target.type, target.pile);
+    else render();
+  });
+
+  function pileAt(x, y, d){
+    const check = (els, type) => {
+      for(let i=0;i<els.length;i++){
+        const r = els[i].getBoundingClientRect();
+        if(x>=r.left && x<=r.right && y>=r.top && y<=r.bottom){
+          if(type === "tableau" && d.srcType === "tableau" && i === d.srcPile) continue;
+          return { type, pile:i };
+        }
+      }
+      return null;
+    };
+    return check(elTop._foundEls, "found") || check(elBoard._tabEls, "tableau");
+  }
+
+  /* ---------- timer ---------- */
+  function startTimer(){
+    if(timer || !state.started) { if(!state.started){ state.started = true; } }
+    if(timer) return;
+    state.started = true;
+    startMs = Date.now() - elapsed;
+    timer = setInterval(() => {
+      elapsed = Date.now() - startMs;
+      const s = Math.floor(elapsed/1000);
+      elTime.textContent = Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
+    }, 250);
+  }
+
+  document.getElementById("new").addEventListener("click", newGame);
+  document.getElementById("again").addEventListener("click", newGame);
+  elLevel.addEventListener("change", newGame);
+
+  newGame();
+})();
+</script>
+</body>
+</html>
