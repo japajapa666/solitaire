@@ -91,11 +91,11 @@
     opacity:.5;
   }
   .card.red{ color:var(--red); } .card.black{ color:var(--black); }
-  .card .tl,.card .br{ position:absolute; z-index:3; display:flex; flex-direction:column;
+  .card .tl,.card .br{ position:absolute; z-index:3; display:flex; flex-direction:row; gap:2px;
     align-items:center; line-height:1; font-weight:700; font-size:19px; letter-spacing:-.02em; }
   .card .tl{ top:3px; left:6px; }
   .card .br{ bottom:3px; right:6px; transform:rotate(180deg); }
-  .card .s{ font-size:14px; margin-top:1px; }
+  .card .s{ font-size:14px; }
   .card .pip{ position:absolute; inset:33px 26px; }
   .card .pip i{ position:absolute; transform:translate(-50%,-50%); font-style:normal;
     font-size:13px; line-height:1; text-shadow:0 1px 0 rgba(0,0,0,.08); }
@@ -115,9 +115,9 @@
   .card .face .half{ flex:1; width:100%; display:flex; flex-direction:column;
     align-items:center; justify-content:center; line-height:1; font-weight:700; }
   .card .face .half.flip{ transform:rotate(180deg); }
-  .card .face .cr{ font-size:15px; font-weight:400; color:#b8860b; }
-  .card .face em{ font-style:normal; font-size:27px; }
-  .card .face span{ font-size:17px; }
+  .card .face .cr{ font-size:11px; font-weight:400; color:#b8860b; }
+  .card .face em{ font-style:normal; font-size:19px; }
+  .card .face span{ font-size:12px; }
   .card .face::after{ content:""; position:absolute; left:8%; right:8%; top:50%; height:1px;
     background:currentColor; opacity:.28; }
   .card.back{
@@ -198,7 +198,7 @@
     { s:"♣", color:"black" },
   ];
   const RANKS = ["","A","2","3","4","5","6","7","8","9","10","J","Q","K"];
-  const CW = 90, CH = 126, UP = 18, DOWN = 18;
+  const CW = 90, CH = 126, UP = 24, DOWN = 18;
 
   let state, history, timer, startMs, elapsed, flipAnim = null;
   const color = c => SUITS[c.suit].color;
@@ -566,39 +566,56 @@
 
   function showHint(){
     clearHints();
-    const found = (srcType, srcPile, srcIndex) => {
+    const moves = [];
+    const consider = (srcType, srcPile, srcIndex, dst) => {
       const cards = cardsOf(srcType, srcPile, srcIndex);
-      if(cards.length !== 1) return null;
-      const f = foundTarget(cards[0]);
-      return f >= 0 ? { type:"found", pile:f } : null;
+      let score = 0;
+      if(dst.type === "found") score += 100;
+      // reveals a face-down card
+      if(srcType === "tableau"){
+        const p = state.tableau[srcPile];
+        if(srcIndex > 0 && !p[srcIndex-1].faceUp) score += 60;
+      }
+      if(dst.type === "tableau"){
+        const d = state.tableau[dst.pile];
+        // emptying a column to move a King or freeing space
+        if(dst.pile !== undefined && d.length === 0){
+          if(state.tableau[srcPile].length === cardsOf(srcType, srcPile, srcIndex).length) score -= 20;
+          else score += 5;
+        }
+        // prefer moving onto a pile that has fewer alternatives (heuristic)
+        if(d.length) score += 2;
+      }
+      if(srcType === "waste") score += 4;
+      moves.push({ srcType, srcPile, srcIndex, dst, score });
     };
-    const tab = (srcType, srcPile, srcIndex) => {
+    const tryTargets = (srcType, srcPile, srcIndex) => {
       const cards = cardsOf(srcType, srcPile, srcIndex);
+      if(!cards.length) return;
+      if(cards.length === 1){
+        const f = foundTarget(cards[0]);
+        if(f >= 0) consider(srcType, srcPile, srcIndex, { type:"found", pile:f });
+      }
       for(let t=0; t<7; t++){
         if(srcType === "tableau" && t === srcPile) continue;
-        if(validTarget(cards, "tableau", t)) return { type:"tableau", pile:t };
+        if(validTarget(cards, "tableau", t)) consider(srcType, srcPile, srcIndex, { type:"tableau", pile:t });
       }
-      return null;
     };
-
-    // 1) waste top
-    if(state.waste.length){
-      const i = state.waste.length - 1;
-      const dst = found("waste", 0, i) || tab("waste", 0, i);
-      if(dst) return mark("waste", 0, i, dst);
-    }
-    // 2) tableau runs
+    if(state.waste.length) tryTargets("waste", 0, state.waste.length - 1);
     for(let t=0; t<7; t++){
       const p = state.tableau[t];
       for(let i=0; i<p.length; i++){
         if(!p[i].faceUp || !runOK(t, i)) continue;
-        const dst = found("tableau", t, i) || tab("tableau", t, i);
-        if(dst) return mark("tableau", t, i, dst);
+        tryTargets("tableau", t, i);
       }
     }
-    // 3) recycle stock
-    if(state.stock.length === 0 && state.waste.length && state.passesLeft > 0)
-      return void flashMessage("No moves — click the deck to recycle.");
+    if(moves.length){
+      moves.sort((a,b) => b.score - a.score);
+      const m = moves[0];
+      return mark(m.srcType, m.srcPile, m.srcIndex, m.dst);
+    }
+    if(state.stock.length || state.waste.length)
+      return void flashMessage("No card moves — click the deck.");
     flashMessage("No moves left.");
   }
 
