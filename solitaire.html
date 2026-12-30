@@ -453,7 +453,7 @@
     pull(srcType, srcPile, srcIndex);
     pushCards(cards, dstType, dstPile);
     state.moves++; startTimer();
-    checkWin(); render();
+    render(); checkWin();
     return true;
   }
 
@@ -489,7 +489,7 @@
   function maybeAutoTidy(){
     if(autoTidy || !allFaceUp()) return;
     autoTidy = true;
-    stepTidy();
+    autoTimer = setTimeout(stepTidy, 220);
   }
   // lazy: ghost card thrown source -> foundation, real move applied on landing
   function flyCard(card, from, to, done){
@@ -497,15 +497,19 @@
     wrap.className = "bouncer";
     wrap.appendChild(cardEl(card));
     document.body.appendChild(wrap);
-    const dur = 230;
-    const mid = `translate(${(from.left + to.left)/2}px, ${Math.min(from.top, to.top) - 90}px) rotate(-14deg) scale(.94)`;
-    wrap.style.transform = `translate(${from.left}px, ${from.top}px)`;
+    const dur = 340;
+    // lazy: fly sideways arc from the source, never off-screen (foundations sit at top)
+    const cx = (from.left + to.left) / 2 + (from.left < to.left ? 70 : -70);
+    const cy = Math.max(12, from.top - 55);
+    const mx = .25*from.left + .5*cx + .25*to.left;
+    const my = Math.max(12, .25*from.top + .5*cy + .25*to.top);
     wrap.animate([
-      { transform: `translate(${from.left}px, ${from.top}px) rotate(0deg) scale(1)` },
-      { transform: mid, offset: .55 },
-      { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)` }
-    ], { duration: dur, easing: "cubic-bezier(.3,.7,.4,1)", fill: "forwards" });
-    setTimeout(() => { wrap.remove(); done(); }, dur);
+      { transform: `translate(${from.left}px, ${from.top}px) rotate(-10deg) scale(1.06)`, offset: 0 },
+      { transform: `translate(${mx}px, ${my}px) rotate(18deg) scale(1.12)`, offset: .5 },
+      { transform: `translate(${to.left}px, ${to.top - 8}px) rotate(-6deg) scale(.94)`, offset: .9 },
+      { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)`, offset: 1 }
+    ], { duration: dur, easing: "cubic-bezier(.3,.55,.35,1)", fill: "forwards" });
+    setTimeout(() => { wrap.remove(); done(); }, dur + 40);
   }
 
   function stepTidy(){
@@ -528,20 +532,18 @@
       const wasteEl = elTop.querySelectorAll(".pile")[1];
       const shown = state.waste.slice(-5);
       srcEl = wasteEl.children[shown.length-1];
-      const r = wasteEl.getBoundingClientRect();
-      from = { left: r.left + (shown.length-1)*22, top: r.top };
     } else {
       const pileEl = elBoard._tabEls[pick.pile];
       srcEl = pileEl.children[pileEl.children.length-1];
-      const r = pileEl.getBoundingClientRect();
-      from = { left: r.left, top: r.top + (state.tableau[pick.pile].length-1)*UP };
     }
+    const r = srcEl ? srcEl.getBoundingClientRect() : null;
+    from = r ? { left: r.left, top: r.top } : { left: 0, top: 0 };
     const dst = elTop._foundEls[pick.f].getBoundingClientRect();
     if(srcEl) srcEl.style.visibility = "hidden";
     flyCard(pick.card, from, { left: dst.left, top: dst.top }, () => {
       if(!autoTidy) return;
       doMove(pick.type, pick.pile, pick.idx, "found", pick.f);
-      autoTimer = setTimeout(stepTidy, 70);
+      autoTimer = setTimeout(stepTidy, 45);
     });
   }
 
