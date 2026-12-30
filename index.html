@@ -92,10 +92,10 @@
   }
   .card.red{ color:var(--red); } .card.black{ color:var(--black); }
   .card .tl,.card .br{ position:absolute; z-index:3; display:flex; flex-direction:column;
-    align-items:center; line-height:1; font-weight:700; font-size:13px; letter-spacing:-.02em; }
-  .card .tl{ top:4px; left:5px; }
-  .card .br{ bottom:4px; right:5px; transform:rotate(180deg); }
-  .card .s{ font-size:10px; margin-top:1px; }
+    align-items:center; line-height:1; font-weight:700; font-size:19px; letter-spacing:-.02em; }
+  .card .tl{ top:3px; left:6px; }
+  .card .br{ bottom:3px; right:6px; transform:rotate(180deg); }
+  .card .s{ font-size:14px; margin-top:1px; }
   .card .pip{ position:absolute; inset:33px 26px; }
   .card .pip i{ position:absolute; transform:translate(-50%,-50%); font-style:normal;
     font-size:13px; line-height:1; text-shadow:0 1px 0 rgba(0,0,0,.08); }
@@ -115,9 +115,9 @@
   .card .face .half{ flex:1; width:100%; display:flex; flex-direction:column;
     align-items:center; justify-content:center; line-height:1; font-weight:700; }
   .card .face .half.flip{ transform:rotate(180deg); }
-  .card .face .cr{ font-size:10px; font-weight:400; color:#b8860b; }
-  .card .face em{ font-style:normal; font-size:19px; }
-  .card .face span{ font-size:12px; }
+  .card .face .cr{ font-size:15px; font-weight:400; color:#b8860b; }
+  .card .face em{ font-style:normal; font-size:27px; }
+  .card .face span{ font-size:17px; }
   .card .face::after{ content:""; position:absolute; left:8%; right:8%; top:50%; height:1px;
     background:currentColor; opacity:.28; }
   .card.back{
@@ -216,7 +216,7 @@
     return a;
   }
 
-  const LEVELS = { easy:{ passes: Infinity }, medium:{ passes: 3 }, hard:{ passes: 1 } };
+  const LEVELS = { easy:{ passes: Infinity }, medium:{ passes: Infinity }, hard:{ passes: Infinity } };
   const elLevel = document.getElementById("level");
 
   function newGame(){
@@ -231,6 +231,7 @@
       for(let row=0; row<=col; row++){ const c=deck[k++]; c.faceUp=(row===col); state.tableau[col].push(c); }
     while(k<deck.length){ const c=deck[k++]; c.faceUp=false; state.stock.push(c); }
     history=[]; elapsed=0; if(timer) clearInterval(timer); timer=null; startMs=null;
+    autoTidy=false; if(autoTimer) clearTimeout(autoTimer); autoTimer=null;
     elWin.classList.remove("show");
     document.querySelectorAll(".bouncer").forEach(el => el.remove());
     render();
@@ -379,10 +380,9 @@
   function drawStock(){
     if(state.stock.length === 0){
       if(state.waste.length === 0) return;
-      if(state.passesLeft <= 0){ flashMessage("No redeals left — new game or lower level."); return; }
       pushHistory();
       while(state.waste.length){ const c=state.waste.pop(); c.faceUp=false; state.stock.push(c); }
-      state.passesLeft--;
+      if(state.passesLeft !== Infinity) state.passesLeft--;
       state.moves++;
       render(); return;
     }
@@ -475,7 +475,36 @@
       clearInterval(timer); timer=null;
       elWin.classList.add("show");
       bounceCards();
+      return;
     }
+    maybeAutoTidy();
+  }
+
+  let autoTidy = false, autoTimer = null;
+  function allFaceUp(){
+    if(state.stock.length) return false;
+    for(const p of state.tableau) for(const c of p) if(!c.faceUp) return false;
+    return true;
+  }
+  function maybeAutoTidy(){
+    if(autoTidy || !allFaceUp()) return;
+    autoTidy = true;
+    stepTidy();
+  }
+  function stepTidy(){
+    if(!autoTidy) return;
+    const tryF = (type, pile, idx, card) => {
+      const f = foundTarget(card);
+      if(f < 0) return false;
+      doMove(type, pile, idx, "found", f); return true;
+    };
+    let moved = false;
+    if(state.waste.length && tryF("waste", 0, 0, state.waste[state.waste.length-1])) moved = true;
+    if(!moved) for(let t=0; t<7 && !moved; t++){
+      const p = state.tableau[t];
+      if(p.length && p[p.length-1].faceUp && tryF("tableau", t, p.length-1, p[p.length-1])) moved = true;
+    }
+    autoTimer = setTimeout(() => { if(moved) stepTidy(); else autoTidy = false; }, 130);
   }
 
   function bounceCards(){
