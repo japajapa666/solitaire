@@ -489,7 +489,7 @@
   function maybeAutoTidy(){
     if(autoTidy || !allFaceUp()) return;
     autoTidy = true;
-    autoTimer = setTimeout(stepTidy, 220);
+    autoTimer = setTimeout(stepTidy, 120);
   }
   // lazy: ghost card thrown source -> foundation, real move applied on landing
   function flyCard(card, from, to, done){
@@ -497,7 +497,7 @@
     wrap.className = "bouncer";
     wrap.appendChild(cardEl(card));
     document.body.appendChild(wrap);
-    const dur = 340;
+    const dur = 200;
     // lazy: fly sideways arc from the source, never off-screen (foundations sit at top)
     const cx = (from.left + to.left) / 2 + (from.left < to.left ? 70 : -70);
     const cy = Math.max(12, from.top - 55);
@@ -509,7 +509,7 @@
       { transform: `translate(${to.left}px, ${to.top - 8}px) rotate(-6deg) scale(.94)`, offset: .9 },
       { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)`, offset: 1 }
     ], { duration: dur, easing: "cubic-bezier(.3,.55,.35,1)", fill: "forwards" });
-    setTimeout(() => { wrap.remove(); done(); }, dur + 40);
+    setTimeout(() => { wrap.remove(); done(); }, dur + 20);
   }
 
   function stepTidy(){
@@ -543,7 +543,7 @@
     flyCard(pick.card, from, { left: dst.left, top: dst.top }, () => {
       if(!autoTidy) return;
       doMove(pick.type, pick.pile, pick.idx, "found", pick.f);
-      autoTimer = setTimeout(stepTidy, 45);
+      autoTimer = setTimeout(stepTidy, 25);
     });
   }
 
