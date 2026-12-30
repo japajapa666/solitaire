@@ -76,7 +76,7 @@
   @keyframes pulse{ 50%{ outline-color:rgba(255,213,74,.15); } }
 
   .card{
-    position:absolute; left:0; width:var(--cw); height:var(--ch);
+    position:absolute; left:0; width:var(--cw); height:var(--ch); z-index:0;
     border-radius:10px; border:1px solid rgba(0,0,0,.22);
     background:
       radial-gradient(circle at 20% 15%, rgba(255,255,255,.9), transparent 55%),
@@ -289,6 +289,7 @@
         d.classList.add("flip");
       d.style.top = y + "px";
       if(c.faceUp){
+        d.style.zIndex = i + 1;
         d.style.cursor = "grab";
         d.addEventListener("mousedown", e => onCardDown(e, srcType, srcPile, i));
         d.addEventListener("dblclick", e => { e.stopPropagation(); autoToFoundation(srcType, srcPile, i); });
@@ -330,6 +331,7 @@
     shown.forEach((c,idx) => {
       const d = cardEl(c);
       d.style.left = (idx * 22) + "px";
+      d.style.zIndex = idx + 1;
       d.style.cursor = "grab";
       const realIndex = state.waste.length - shown.length + idx;
       d.addEventListener("mousedown", e => onCardDown(e, "waste", 0, realIndex));
