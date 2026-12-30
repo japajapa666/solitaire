@@ -491,20 +491,58 @@
     autoTidy = true;
     stepTidy();
   }
+  // lazy: ghost card thrown source -> foundation, real move applied on landing
+  function flyCard(card, from, to, done){
+    const wrap = document.createElement("div");
+    wrap.className = "bouncer";
+    wrap.appendChild(cardEl(card));
+    document.body.appendChild(wrap);
+    const dur = 230;
+    const mid = `translate(${(from.left + to.left)/2}px, ${Math.min(from.top, to.top) - 90}px) rotate(-14deg) scale(.94)`;
+    wrap.style.transform = `translate(${from.left}px, ${from.top}px)`;
+    wrap.animate([
+      { transform: `translate(${from.left}px, ${from.top}px) rotate(0deg) scale(1)` },
+      { transform: mid, offset: .55 },
+      { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)` }
+    ], { duration: dur, easing: "cubic-bezier(.3,.7,.4,1)", fill: "forwards" });
+    setTimeout(() => { wrap.remove(); done(); }, dur);
+  }
+
   function stepTidy(){
     if(!autoTidy) return;
-    const tryF = (type, pile, idx, card) => {
+    let pick = null;
+    const consider = (type, pile, idx, card) => {
+      if(pick) return;
       const f = foundTarget(card);
-      if(f < 0) return false;
-      doMove(type, pile, idx, "found", f); return true;
+      if(f >= 0) pick = { type, pile, idx, card, f };
     };
-    let moved = false;
-    if(state.waste.length && tryF("waste", 0, 0, state.waste[state.waste.length-1])) moved = true;
-    if(!moved) for(let t=0; t<7 && !moved; t++){
+    if(state.waste.length) consider("waste", 0, state.waste.length-1, state.waste[state.waste.length-1]);
+    for(let t=0; t<7; t++){
       const p = state.tableau[t];
-      if(p.length && p[p.length-1].faceUp && tryF("tableau", t, p.length-1, p[p.length-1])) moved = true;
+      if(p.length && p[p.length-1].faceUp) consider("tableau", t, p.length-1, p[p.length-1]);
     }
-    autoTimer = setTimeout(() => { if(moved) stepTidy(); else autoTidy = false; }, 130);
+    if(!pick){ autoTidy = false; return; }
+
+    let srcEl, from;
+    if(pick.type === "waste"){
+      const wasteEl = elTop.querySelectorAll(".pile")[1];
+      const shown = state.waste.slice(-5);
+      srcEl = wasteEl.children[shown.length-1];
+      const r = wasteEl.getBoundingClientRect();
+      from = { left: r.left + (shown.length-1)*22, top: r.top };
+    } else {
+      const pileEl = elBoard._tabEls[pick.pile];
+      srcEl = pileEl.children[pileEl.children.length-1];
+      const r = pileEl.getBoundingClientRect();
+      from = { left: r.left, top: r.top + (state.tableau[pick.pile].length-1)*UP };
+    }
+    const dst = elTop._foundEls[pick.f].getBoundingClientRect();
+    if(srcEl) srcEl.style.visibility = "hidden";
+    flyCard(pick.card, from, { left: dst.left, top: dst.top }, () => {
+      if(!autoTidy) return;
+      doMove(pick.type, pick.pile, pick.idx, "found", pick.f);
+      autoTimer = setTimeout(stepTidy, 70);
+    });
   }
 
   function bounceCards(){
